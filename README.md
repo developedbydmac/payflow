@@ -14,22 +14,22 @@ The earlier version of PayFlow tested public demo sites. Its hardest failures ca
 
 - **App spec** ([docs/spec.md](docs/spec.md)): four payment endpoints, two users who own their payments, required idempotency keys, a fake payment processor, an append-only ledger, and the five ledger rules the database tests will assert.
 - **Payments API:** create, capture, refund and list, with token auth, per-user ownership, idempotency keys, row locks and an append-only Postgres ledger. One command starts it in Docker Compose.
-- **Test framework:** Playwright and TypeScript, with fixtures (`userA`, `userB`, `anonymous`), a typed API client, a data factory, environment config and saved auth state. The first `@smoke` API test covers create and capture.
+- **Test framework:** Playwright and TypeScript, with fixtures (`userA`, `userB`, `anonymous`), a typed API client, a data factory, environment config and saved auth state.
+- **API tests:** the payment lifecycle: create and capture (`@smoke`), a partial then full refund, and a declined card that returns `402` and is saved as declined.
+- **CI** ([.github/workflows/pr.yml](.github/workflows/pr.yml)): every pull request runs lint, typecheck and format checks, then the API tests against a fresh Postgres, and uploads the HTML report.
 - **Decision records** ([docs/adr/](docs/adr/)): why the project is built this way.
 
 ## Stack
 
-TypeScript · Playwright · Vitest · Node/Express · PostgreSQL · Docker Compose · GitHub Actions
+TypeScript · Playwright · Node/Express · PostgreSQL · Docker Compose · GitHub Actions
 
 ## Roadmap to v1.0.0 (planned)
 
-| Target | Milestone                                                                                                                |
-| ------ | ------------------------------------------------------------------------------------------------------------------------ |
-| Nov 22 | Payments API, Postgres ledger and token auth; one-command Docker Compose start; framework core and the first API test    |
-| Nov 29 | API tests for lifecycle, validation, auth, idempotency, refund limits and authorization; first CI run; flaky-test policy |
-| Dec 6  | Checkout and dashboard UI tests; SQL assertions on the ledger; concurrent same-key test; risk register                   |
-| Dec 13 | CI on every PR with tags, 4 shards, one merged report, branch protection and a Gitleaks secret scan                      |
-| Dec 20 | Money edge-case tests, coverage-by-risk report, test strategy, walkthrough video; v1.0.0                                 |
+| Target | Milestone                                                                                                                                               |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dec 6  | API tests for validation, auth, idempotency, refund limits and authorization; SQL assertions on the ledger; concurrent same-key test; flaky-test policy |
+| Dec 13 | Checkout and dashboard UI tests; tagged CI with 4 shards, one merged report, branch protection and a Gitleaks secret scan                               |
+| Dec 20 | Risk register, money edge-case tests, coverage-by-risk report, test strategy, walkthrough video; v1.0.0                                                 |
 
 ## Run it
 
