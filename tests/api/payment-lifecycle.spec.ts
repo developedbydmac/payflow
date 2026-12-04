@@ -25,7 +25,8 @@ test(
   { tag: '@regression' },
   async ({ userA }) => {
     // Setup uses the typed layer: it throws with the HTTP status if create or capture breaks.
-    const body = paymentFactory();
+    // Explicit amount, so the 1000 refund below is visibly partial.
+    const body = paymentFactory({ amount_cents: 2500 });
     const payment = await userA.createPayment(body);
     await userA.capture(payment.id);
 
@@ -58,8 +59,9 @@ test(
     expect(error.code).toBe('card_declined');
 
     // The 402 alone doesn't prove the decline was saved. There's no GET-one endpoint,
-    // so check that the payment shows up under the declined filter.
-    const declined = await userA.list({ status: 'declined' });
+    // so check that the payment shows up under the declined filter. limit 100 keeps it on
+    // the first page even when parallel tests create other declined payments.
+    const declined = await userA.list({ status: 'declined', limit: 100 });
     expect(declined.map((p) => p.id)).toContain(payment.id);
   },
 );
