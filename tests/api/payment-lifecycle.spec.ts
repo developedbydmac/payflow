@@ -1,6 +1,6 @@
 import { test, expect } from '../../framework/fixtures';
 import { paymentFactory } from '../../framework/factories/payment-factory';
-import type { Payment } from '../../framework/types';
+import type { ApiErrorBody, Payment } from '../../framework/types';
 
 test('user can create and capture a payment', { tag: '@smoke' }, async ({ userA }) => {
   const body = paymentFactory();
@@ -19,3 +19,47 @@ test('user can create and capture a payment', { tag: '@smoke' }, async ({ userA 
   expect(captured.status).toBe('captured');
   expect(captured.captured_cents).toBe(body.amount_cents);
 });
+
+test(
+  'user can partially then fully refund a captured payment',
+  { tag: '@regression' },
+  async ({ userA }) => {
+    // Setup uses the typed layer: it throws with the HTTP status if create or capture breaks.
+    const body = paymentFactory();
+    const payment = await userA.createPayment(body);
+    await userA.capture(payment.id);
+
+    // Partial refund. Raw layer, because the status code is part of what we check.
+    const partialResponse = await userA.raw.refund(payment.id, { amount_cents: 1000 });
+    expect(partialResponse.status()).toBe(201);
+    const partial = (await partialResponse.json()) as Payment;
+    expect(partial.status).toBe('partially_refunded');
+    expect(partial.refunded_cents).toBe(1000);
+
+    // No body means "refund whatever is left".
+    const fullResponse = await userA.raw.refund(payment.id);
+    expect(fullResponse.status()).toBe(201);
+    const full = (await fullResponse.json()) as Payment;
+    expect(full.status).toBe('refunded');
+    expect(full.refunded_cents).toBe(body.amount_cents);
+  },
+);
+
+test(
+  'a declined card returns 402 and the payment is recorded as declined',
+  { tag: '@regression' },
+  async ({ userA }) => {
+    // 666 is the amount the fake processor always declines.
+    const payment = await userA.createPayment(paymentFactory({ amount_cents: 666 }));
+
+    const response = await userA.raw.capture(payment.id);
+    expect(response.status()).toBe(402);
+    const { error } = (await response.json()) as ApiErrorBody;
+    expect(error.code).toBe('card_declined');
+
+    // The 402 alone doesn't prove the decline was saved. There's no GET-one endpoint,
+    // so check that the payment shows up under the declined filter.
+    const declined = await userA.list({ status: 'declined' });
+    expect(declined.map((p) => p.id)).toContain(payment.id);
+  },
+);
