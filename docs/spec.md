@@ -79,6 +79,8 @@ Both pages show only the signed-in user's payments.
 - **`/checkout`:** a form with an amount, a currency select and a description. The Pay button creates and captures the payment. On success, a confirmation panel shows the payment ID and its status. Validation and decline errors appear inline next to the relevant field.
 - **`/dashboard`:** a table of payments (ID, amount, currency, status and created time), a filter by status, and a Refund button on refundable rows.
 
+The pages are a thin client of the API: their form handlers call `/api/...` with the signed-in user's token, so every rule (validation, idempotency, ownership, the ledger) is enforced in one place. The checkout form carries its own idempotency key, so a double-submitted form returns the first payment instead of charging twice.
+
 ## Out of scope
 
 Real cards, signup and login flows, webhooks, multiple tenants, and anything to do with AI. The app is a prop.

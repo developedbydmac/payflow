@@ -1,6 +1,7 @@
 import express from 'express';
 import type { Pool } from 'pg';
 import { createPool } from '../db/client';
+import { pagesRouter } from '../web/pages';
 import { requireAuth } from './auth';
 import { errorHandler } from './errors';
 import { paymentsRouter } from './payments';
@@ -16,6 +17,8 @@ export function createApp(pool: Pool) {
   });
 
   app.use('/api', requireAuth(pool), paymentsRouter(pool));
+  // The two pages (/checkout, /dashboard). They call the API above over HTTP, like any client.
+  app.use(pagesRouter(pool));
   app.use(errorHandler);
   return app;
 }
@@ -23,6 +26,6 @@ export function createApp(pool: Pool) {
 if (require.main === module) {
   const port = Number(process.env.PORT ?? 3000);
   createApp(createPool()).listen(port, () => {
-    console.log(`PayFlow API listening on http://localhost:${port}`);
+    console.log(`PayFlow listening on http://localhost:${port}`);
   });
 }
