@@ -68,7 +68,7 @@ jobs:
 
       # One run for both projects, so there's one HTML report (two runs would overwrite it).
       - name: API and database tests
-        run: npx playwright test --project=api --project=db
+        run: npm run test:api-db
 
       - name: Upload the HTML report
         if: ${{ !cancelled() }}

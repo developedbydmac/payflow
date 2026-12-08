@@ -7,6 +7,7 @@
     "test:api": "playwright test --project=api",
     "test:ui": "playwright test --project=ui",
     "test:db": "playwright test --project=db",
+    "test:api-db": "playwright test --project=api --project=db",
     "report": "playwright show-report",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
