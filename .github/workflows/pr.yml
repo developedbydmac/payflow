@@ -1,5 +1,9 @@
-# PR checks: static checks, then the API, database and UI tests against a real Postgres and the real app.
-# Week 4 grows this into tagged jobs, 4 shards and one merged report.
+# PR checks. Three stages:
+#   1. Static checks (lint, typecheck, format), once.
+#   2. Tests, split across 4 parallel shards. Each shard gets its own Postgres and app, runs a
+#      quarter of the suite, and uploads a blob report (Playwright's mergeable partial report).
+#   3. Report: merges the 4 blobs into one HTML report, then passes only if every shard passed.
+#      Branch protection requires "Static checks" and "All tests passed", not each shard.
 name: PR
 
 on:
@@ -15,12 +19,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  api-tests:
-    name: Static checks, API, database and UI tests
+  static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # --ignore-scripts: packages can't run install scripts on the runner (supply-chain safety).
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Lint, typecheck and format check
+        run: npm run check
+
+  tests:
+    name: Tests (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      # Let every shard finish, so one failure doesn't hide the others.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
 
-    # A throwaway Postgres 16 for this job only, matching docker-compose.yml.
+    # A throwaway Postgres 16 per shard, matching docker-compose.yml.
     services:
       postgres:
         image: postgres:16-alpine
@@ -44,18 +69,12 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
-      # --ignore-scripts: packages can't run install scripts on the runner (supply-chain safety).
       - name: Install dependencies
         run: npm ci --ignore-scripts
-
-      - name: Lint, typecheck and format check
-        run: npm run check
 
       - name: Migrate and seed the database
         run: npm run db:migrate && npm run db:seed
@@ -70,18 +89,59 @@ jobs:
       - name: Install the browser for UI tests
         run: npm run browsers:install
 
-      # One run for every project (setup, api, db, ui), so there's one HTML report.
-      - name: API, database and UI tests
-        run: npm test
+      # This shard's quarter of every project. The setup project runs in each shard, because the
+      # tests depend on it. In CI the reporter is "blob" (see playwright.config.ts).
+      - name: Run shard ${{ matrix.shard }} of 4
+        run: npm test -- --shard=${{ matrix.shard }}/4
 
-      - name: Upload the HTML report
+      - name: Upload this shard's blob report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
-          path: reports/
-          retention-days: 14
+          name: blob-report-${{ matrix.shard }}
+          path: blob-report/
+          retention-days: 1
 
       - name: Show the app log
         if: failure()
         run: cat app.log
+
+  report:
+    name: All tests passed
+    # Runs after every shard, pass or fail, so there's always a report to read.
+    needs: tests
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Download the 4 blob reports
+        uses: actions/download-artifact@v4
+        with:
+          path: all-blob-reports
+          pattern: blob-report-*
+          merge-multiple: true
+
+      - name: Merge them into one HTML report
+        run: npm run report:merge
+
+      - name: Upload the merged HTML report
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: reports/html/
+          retention-days: 14
+
+      # The one check branch protection requires: red if any shard failed or was cancelled.
+      - name: Fail if any shard failed
+        if: ${{ needs.tests.result != 'success' }}
+        run: |
+          echo "One or more test shards did not pass (result: ${{ needs.tests.result }}). See the merged report."
+          exit 1
