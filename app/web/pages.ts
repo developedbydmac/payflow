@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import escapeHtml from 'escape-html';
 import express, { Router, type Request, type Response } from 'express';
 import type { Pool } from 'pg';
 import { config, sha256 } from '../db/client';
@@ -15,7 +16,9 @@ import { config, sha256 } from '../db/client';
 export const TOKEN_COOKIE = 'pf_token';
 
 const STATUSES = ['authorized', 'captured', 'partially_refunded', 'refunded', 'declined'];
-const REFUNDABLE = ['captured', 'partially_refunded'];
+const KNOWN_STATUSES = new Set(STATUSES);
+const REFUNDABLE = new Set(['captured', 'partially_refunded']);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CURRENCIES = ['USD', 'EUR', 'GBP'];
 
 interface ApiPayment {
@@ -72,13 +75,13 @@ export function pagesRouter(pool: Pool): Router {
 
     const form = formBody(req);
     const values = {
-      amount: String(form.amount_cents ?? ''),
-      currency: String(form.currency ?? ''),
-      description: String(form.description ?? ''),
+      amount: formField(form, 'amount_cents'),
+      currency: formField(form, 'currency'),
+      description: formField(form, 'description'),
     };
     // The key is rendered into the form, so a double-clicked Pay button sends the same key twice
     // and the API replays the first payment instead of creating a second one.
-    const key = String(form.idempotency_key ?? '') || randomUUID();
+    const key = formField(form, 'idempotency_key') || randomUUID();
 
     const created = await callApi(req, user, 'POST', '/payments', toCreateBody(values), key);
     if (created.status !== 201 && created.status !== 200) {
@@ -130,6 +133,11 @@ export function pagesRouter(pool: Pool): Router {
     const user = await pageUser(pool, req, res);
     if (!user) return;
     const filter = statusFilter(formBody(req).status);
+    // Only a real payment ID goes into the API path, so a crafted ID can't steer the call elsewhere.
+    if (!UUID.test(req.params.id)) {
+      await renderDashboard(req, res, user, filter, 'Payment not found', 404);
+      return;
+    }
 
     // No body: refund whatever is left. The API checks ownership, state and limits.
     const refunded = await callApi(req, user, 'POST', `/payments/${req.params.id}/refunds`);
@@ -171,6 +179,12 @@ function formBody(req: Request): Record<string, unknown> {
   return (req.body ?? {}) as Record<string, unknown>;
 }
 
+/** A form value as a string; anything else (missing, repeated, nested) counts as empty. */
+function formField(form: Record<string, unknown>, name: string): string {
+  const value = form[name];
+  return typeof value === 'string' ? value : '';
+}
+
 function readCookie(req: Request, name: string): string | undefined {
   for (const part of (req.headers.cookie ?? '').split(';')) {
     const [k, ...v] = part.trim().split('=');
@@ -199,19 +213,25 @@ async function callApi(
   return { status: response.status, body: await response.json() };
 }
 
-/** Form fields are strings; send numbers as numbers and anything else as-is, so the API judges it. */
+/** Builds the API create body from the checkout form. */
 function toCreateBody(values: { amount: string; currency: string; description: string }) {
-  const amount = values.amount.trim();
-  const asNumber = Number(amount);
   return {
-    amount_cents: amount === '' ? undefined : Number.isFinite(asNumber) ? asNumber : amount,
+    amount_cents: toAmount(values.amount),
     currency: values.currency,
     description: values.description.trim() === '' ? undefined : values.description,
   };
 }
 
+/** Form fields are strings: send a number as a number and anything else as-is, so the API judges it. */
+function toAmount(raw: string): number | string | undefined {
+  const amount = raw.trim();
+  if (amount === '') return undefined;
+  const asNumber = Number(amount);
+  return Number.isFinite(asNumber) ? asNumber : amount;
+}
+
 function statusFilter(value: unknown): string | undefined {
-  return typeof value === 'string' && STATUSES.includes(value) ? value : undefined;
+  return typeof value === 'string' && KNOWN_STATUSES.has(value) ? value : undefined;
 }
 
 async function renderDashboard(
@@ -228,13 +248,9 @@ async function renderDashboard(
   res.status(status).send(dashboardPage(user, payments, filter, error));
 }
 
+/** HTML-escapes anything shown on a page, using the same escaper Express itself uses. */
 function escape(value: unknown): string {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
+  return escapeHtml(String(value));
 }
 
 function money(cents: number, currency: string): string {
@@ -342,7 +358,7 @@ function dashboardPage(
     .join('');
   const rows = payments
     .map((p) => {
-      const refund = REFUNDABLE.includes(p.status)
+      const refund = REFUNDABLE.has(p.status)
         ? `<form method="post" action="/dashboard/payments/${escape(p.id)}/refund">
              <input type="hidden" name="status" value="${escape(filter ?? '')}">
              <button type="submit" data-testid="refund-button">Refund</button>
