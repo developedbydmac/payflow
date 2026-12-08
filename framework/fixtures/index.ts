@@ -1,5 +1,7 @@
 import { test as base, type PlaywrightWorkerArgs } from '@playwright/test';
 import { PaymentsClient } from '../clients/payments-client';
+import { CheckoutForm } from '../components/checkout-form';
+import { PaymentsTable } from '../components/payments-table';
 import { env, type TestEnvironment, type TestUser } from '../config/env';
 import { tokenFromAuthState } from './auth-state';
 import { createDbPool, PayflowDb } from './db';
@@ -13,6 +15,10 @@ interface PayflowFixtures {
   userB: PaymentsClient;
   /** API client with no token, for 401 tests. */
   anonymous: PaymentsClient;
+  /** The /checkout page, signed in through the UI project's saved auth state (user A). */
+  checkout: CheckoutForm;
+  /** The /dashboard page, signed in the same way. */
+  dashboard: PaymentsTable;
 }
 
 interface PayflowWorkerFixtures {
@@ -43,6 +49,14 @@ export const test = base.extend<PayflowFixtures, PayflowWorkerFixtures>({
     const request = await playwright.request.newContext({ baseURL: env.baseURL });
     await use(new PaymentsClient(request));
     await request.dispose();
+  },
+
+  checkout: async ({ page }, use) => {
+    await use(new CheckoutForm(page));
+  },
+
+  dashboard: async ({ page }, use) => {
+    await use(new PaymentsTable(page));
   },
 
   // Worker scope: opening a pool per test would be slow and could exhaust connections.

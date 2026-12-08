@@ -140,7 +140,12 @@ export function pagesRouter(pool: Pool): Router {
     }
 
     // No body: refund whatever is left. The API checks ownership, state and limits.
-    const refunded = await callApi(req, user, 'POST', `/payments/${req.params.id}/refunds`);
+    const refunded = await callApi(
+      req,
+      user,
+      'POST',
+      `/payments/${encodeURIComponent(req.params.id)}/refunds`,
+    );
     if (refunded.status !== 201) {
       const { error } = refunded.body as ApiError;
       await renderDashboard(req, res, user, filter, error.message, refunded.status);
