@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { env } from './framework/config/env';
+import { authStatePath } from './framework/fixtures/auth-state';
 
 const isCI = !!process.env.CI;
 
@@ -39,7 +40,8 @@ export default defineConfig({
       name: 'ui',
       testDir: './tests/ui',
       dependencies: ['setup'],
-      use: { ...devices['Desktop Chrome'] },
+      // Signed in as user A: the setup project saved the pf_token cookie to this file.
+      use: { ...devices['Desktop Chrome'], storageState: authStatePath(env.users.a) },
     },
   ],
 });

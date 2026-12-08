@@ -1,4 +1,4 @@
-# PR checks: static checks, then the API and database tests against a real Postgres and the real app.
+# PR checks: static checks, then the API, database and UI tests against a real Postgres and the real app.
 # Week 4 grows this into tagged jobs, 4 shards and one merged report.
 name: PR
 
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   api-tests:
-    name: Static checks, API and database tests
+    name: Static checks, API, database and UI tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -66,9 +66,13 @@ jobs:
       - name: Wait until the app is healthy
         run: curl --silent --fail --retry 30 --retry-connrefused --retry-delay 1 http://localhost:3000/health
 
-      # One run for both projects, so there's one HTML report (two runs would overwrite it).
-      - name: API and database tests
-        run: npm run test:api-db
+      # Chromium and its OS libraries, at the version locked in package-lock.json.
+      - name: Install the browser for UI tests
+        run: npm run browsers:install
+
+      # One run for every project (setup, api, db, ui), so there's one HTML report.
+      - name: API, database and UI tests
+        run: npm test
 
       - name: Upload the HTML report
         if: ${{ !cancelled() }}
