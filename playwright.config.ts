@@ -30,6 +30,12 @@ export default defineConfig({
       dependencies: ['setup'],
     },
     {
+      // Database assertions: API calls, then SQL checks on what was actually stored.
+      name: 'db',
+      testDir: './tests/db',
+      dependencies: ['setup'],
+    },
+    {
       name: 'ui',
       testDir: './tests/ui',
       dependencies: ['setup'],

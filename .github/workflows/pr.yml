@@ -1,4 +1,4 @@
-# PR checks: static checks, then the API tests against a real Postgres and the real app.
+# PR checks: static checks, then the API and database tests against a real Postgres and the real app.
 # Week 4 grows this into tagged jobs, 4 shards and one merged report.
 name: PR
 
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   api-tests:
-    name: Static checks and API tests
+    name: Static checks, API and database tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -66,8 +66,9 @@ jobs:
       - name: Wait until the app is healthy
         run: curl --silent --fail --retry 30 --retry-connrefused --retry-delay 1 http://localhost:3000/health
 
-      - name: API tests
-        run: npm run test:api
+      # One run for both projects, so there's one HTML report (two runs would overwrite it).
+      - name: API and database tests
+        run: npx playwright test --project=api --project=db
 
       - name: Upload the HTML report
         if: ${{ !cancelled() }}

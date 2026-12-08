@@ -2,6 +2,7 @@ import { test as base, type PlaywrightWorkerArgs } from '@playwright/test';
 import { PaymentsClient } from '../clients/payments-client';
 import { env, type TestEnvironment, type TestUser } from '../config/env';
 import { tokenFromAuthState } from './auth-state';
+import { createDbPool, PayflowDb } from './db';
 
 interface PayflowFixtures {
   /** The selected test environment (framework/config/env.ts). */
@@ -14,11 +15,16 @@ interface PayflowFixtures {
   anonymous: PaymentsClient;
 }
 
+interface PayflowWorkerFixtures {
+  /** Read-only database access for assertions. One pool per worker, closed when the worker ends. */
+  db: PayflowDb;
+}
+
 /**
  * The project's `test`. Specs import `test` and `expect` from here, never from '@playwright/test',
  * so every test gets these fixtures by naming them: `async ({ userA }) => { ... }`.
  */
-export const test = base.extend<PayflowFixtures>({
+export const test = base.extend<PayflowFixtures, PayflowWorkerFixtures>({
   // Playwright reads fixture dependencies from the destructured first argument, so it must be `{}`.
   // eslint-disable-next-line no-empty-pattern
   env: async ({}, use) => {
@@ -38,6 +44,18 @@ export const test = base.extend<PayflowFixtures>({
     await use(new PaymentsClient(request));
     await request.dispose();
   },
+
+  // Worker scope: opening a pool per test would be slow and could exhaust connections.
+  // It reads the module-level `env` because a worker fixture can't depend on the test-scoped one.
+  db: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      const pool = createDbPool(env.databaseUrl);
+      await use(new PayflowDb(pool));
+      await pool.end();
+    },
+    { scope: 'worker' },
+  ],
 });
 
 export { expect } from '@playwright/test';
