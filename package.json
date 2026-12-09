@@ -16,6 +16,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run lint && npm run typecheck && npm run format:check",
+    "secrets:scan": "docker run --rm -v \"$PWD:/repo\" zricethezav/gitleaks:v8.21.2 git /repo --config /repo/.gitleaks.toml --redact",
     "db:up": "docker compose up -d --wait db",
     "db:down": "docker compose down",
     "db:migrate": "tsx app/db/migrate.ts",

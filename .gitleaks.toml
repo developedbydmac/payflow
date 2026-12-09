@@ -1,0 +1,9 @@
+# Gitleaks config: the default rules, plus one allowlist entry.
+# dev-token-user-a and dev-token-user-b are the made-up local test tokens from .env.example.
+# They appear in the README's curl example and in CI on purpose, and unlock nothing real.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Local test tokens from .env.example (not secrets)"
+regexes = ['''dev-token-user-[ab]''']
