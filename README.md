@@ -14,9 +14,18 @@ The earlier version of PayFlow tested public demo sites. Its hardest failures ca
 
 - **App spec** ([docs/spec.md](docs/spec.md)): four payment endpoints, two users who own their payments, required idempotency keys, a fake payment processor, an append-only ledger, and the five ledger rules the database tests will assert.
 - **Payments API:** create, capture, refund and list, with token auth, per-user ownership, idempotency keys, row locks and an append-only Postgres ledger. One command starts it in Docker Compose.
-- **Test framework:** Playwright and TypeScript, with fixtures (`userA`, `userB`, `anonymous`), a typed API client, a data factory, environment config and saved auth state.
-- **API tests:** the payment lifecycle: create and capture (`@smoke`), a partial then full refund, and a declined card that returns `402` and is saved as declined.
-- **CI** ([.github/workflows/pr.yml](.github/workflows/pr.yml)): every pull request runs lint, typecheck and format checks, then the API tests against a fresh Postgres, and uploads the HTML report.
+- **Two pages:** `/checkout` and `/dashboard`. They call the API like any other client, so they can't bypass its rules. A hidden idempotency key in the checkout form means a double-submitted Pay button can't charge twice.
+- **Test framework:** Playwright and TypeScript, with fixtures (`userA`, `userB`, `anonymous`, a read-only `db`, and the `checkout` and `dashboard` page components), a typed API client, a data factory, environment config and saved auth state.
+- **34 tests at three levels**, tagged `@smoke` or `@regression`:
+
+  | Level                           | Tests | What they cover                                                                                                                                                                                                                    |
+  | ------------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | API ([tests/api](tests/api))    | 26    | The payment lifecycle; validation at both sides of every boundary; missing and invalid tokens; idempotent replays and key conflicts; refund limits; and authorization (another user's payment returns `404` and is left unchanged) |
+  | Database ([tests/db](tests/db)) | 5     | What the API actually stored: ledger entries for capture, refunds and declines, and a **concurrency test** that sends 5 same-key requests at once and checks that exactly one payment and one ledger entry exist                   |
+  | UI ([tests/ui](tests/ui))       | 3     | Paying through checkout, a validation error shown on the page, and a dashboard that shows only the signed-in user's payments                                                                                                       |
+
+- **CI** ([.github/workflows/pr.yml](.github/workflows/pr.yml)): every pull request runs lint, typecheck and format checks once, then the whole suite on **4 parallel shards**, each with its own fresh Postgres and app. The shards' reports are merged into **one HTML report**. A full run takes about 1.5 minutes.
+- **Branch protection on `main`:** every change goes through a pull request, and it can't merge until `Static checks` and `All tests passed` are green. Admins can't bypass it.
 - **Decision records** ([docs/adr/](docs/adr/)): why the project is built this way.
 
 ## Stack
@@ -25,11 +34,11 @@ TypeScript · Playwright · Node/Express · PostgreSQL · Docker Compose · GitH
 
 ## Roadmap to v1.0.0 (planned)
 
-| Target | Milestone                                                                                                                                               |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Dec 6  | API tests for validation, auth, idempotency, refund limits and authorization; SQL assertions on the ledger; concurrent same-key test; flaky-test policy |
-| Dec 13 | Checkout and dashboard UI tests; tagged CI with 4 shards, one merged report, branch protection and a Gitleaks secret scan                               |
-| Dec 20 | Risk register, money edge-case tests, coverage-by-risk report, test strategy, walkthrough video; v1.0.0                                                 |
+| Target | Milestone                                                                                              |
+| ------ | ------------------------------------------------------------------------------------------------------ |
+| Dec 12 | Gitleaks secret scan as a required check                                                               |
+| Dec 15 | Risk register with a traceability table, `@risk:` tags, money edge-case tests, coverage-by-risk report |
+| Dec 20 | Flaky-test policy (ADR) and a CI incident postmortem, test strategy, walkthrough video; v1.0.0         |
 
 ## Run it
 
@@ -54,6 +63,9 @@ curl -X POST localhost:3000/api/payments \
 **Run the tests** (with the stack running):
 
 ```bash
-npm test           # a setup step checks both users' tokens, then the API tests run
-npm run report     # open the HTML report
+npm run browsers:install   # once: downloads Chromium for the UI tests
+npm test                   # a setup step signs in both users, then the API, database and UI tests run
+npm run report             # open the HTML report
 ```
+
+To run one level: `npm run test:api`, `npm run test:db` or `npm run test:ui`.
