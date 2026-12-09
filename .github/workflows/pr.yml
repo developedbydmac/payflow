@@ -85,8 +85,13 @@ jobs:
       - name: Wait until the app is healthy
         run: curl --silent --fail --retry 30 --retry-connrefused --retry-delay 1 http://localhost:3000/health
 
-      # Chromium and its OS libraries, at the version locked in package-lock.json.
+      # Chromium only, at the version locked in package-lock.json (a ~6 s download). No --with-deps:
+      # the runner image already has Chrome's system libraries, and on Dec 8 the extra apt packages
+      # took 11 min on one shard (Ubuntu mirror at 52 kB/s). If a future image lacks a library,
+      # Playwright fails at launch with "Host system is missing dependencies".
+      # The timeout makes a slow download fail fast instead of stalling the run.
       - name: Install the browser for UI tests
+        timeout-minutes: 3
         run: npm run browsers:install
 
       # This shard's quarter of every project. The setup project runs in each shard, because the

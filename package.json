@@ -8,7 +8,7 @@
     "test:ui": "playwright test --project=ui",
     "test:db": "playwright test --project=db",
     "test:api-db": "playwright test --project=api --project=db",
-    "browsers:install": "playwright install --with-deps chromium",
+    "browsers:install": "playwright install chromium",
     "report:merge": "PLAYWRIGHT_HTML_OUTPUT_DIR=reports/html playwright merge-reports --reporter html ./all-blob-reports",
     "report": "playwright show-report",
     "lint": "eslint .",
