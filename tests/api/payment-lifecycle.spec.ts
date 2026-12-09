@@ -1,28 +1,33 @@
 import { test, expect } from '../../framework/fixtures';
+import { risk } from '../../framework/risks';
 import { paymentFactory } from '../../framework/factories/payment-factory';
 import type { ApiErrorBody, Payment } from '../../framework/types';
 
-test('user can create and capture a payment', { tag: '@smoke' }, async ({ userA }) => {
-  const body = paymentFactory();
+test(
+  'user can create and capture a payment',
+  { tag: ['@smoke', risk.checkoutBroken] },
+  async ({ userA }) => {
+    const body = paymentFactory();
 
-  // Create. The raw layer is used because the status code is part of what we check.
-  const createResponse = await userA.raw.createPayment(body);
-  expect(createResponse.status()).toBe(201);
-  const created = (await createResponse.json()) as Payment;
-  expect(created.status).toBe('authorized');
-  expect(created.amount_cents).toBe(body.amount_cents);
+    // Create. The raw layer is used because the status code is part of what we check.
+    const createResponse = await userA.raw.createPayment(body);
+    expect(createResponse.status()).toBe(201);
+    const created = (await createResponse.json()) as Payment;
+    expect(created.status).toBe('authorized');
+    expect(created.amount_cents).toBe(body.amount_cents);
 
-  // Capture
-  const captureResponse = await userA.raw.capture(created.id);
-  expect(captureResponse.status()).toBe(200);
-  const captured = (await captureResponse.json()) as Payment;
-  expect(captured.status).toBe('captured');
-  expect(captured.captured_cents).toBe(body.amount_cents);
-});
+    // Capture
+    const captureResponse = await userA.raw.capture(created.id);
+    expect(captureResponse.status()).toBe(200);
+    const captured = (await captureResponse.json()) as Payment;
+    expect(captured.status).toBe('captured');
+    expect(captured.captured_cents).toBe(body.amount_cents);
+  },
+);
 
 test(
   'user can partially then fully refund a captured payment',
-  { tag: '@regression' },
+  { tag: ['@regression', risk.overRefund] },
   async ({ userA }) => {
     // Setup uses the typed layer: it throws with the HTTP status if create or capture breaks.
     // Explicit amount, so the 1000 refund below is visibly partial.
@@ -48,7 +53,7 @@ test(
 
 test(
   'a declined card returns 402 and the payment is recorded as declined',
-  { tag: '@regression' },
+  { tag: ['@regression', risk.moneyEdges] },
   async ({ userA }) => {
     // 666 is the amount the fake processor always declines.
     const payment = await userA.createPayment(paymentFactory({ amount_cents: 666 }));

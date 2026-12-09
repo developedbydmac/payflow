@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '../../framework/fixtures';
+import { risk } from '../../framework/risks';
 import { paymentFactory } from '../../framework/factories/payment-factory';
 
 // Database assertions (risk R3: the ledger disagrees with the payment state). Each test acts
@@ -8,7 +9,7 @@ import { paymentFactory } from '../../framework/factories/payment-factory';
 
 test(
   'a capture writes exactly one authorize and one capture entry',
-  { tag: '@regression' },
+  { tag: ['@regression', risk.ledgerMismatch] },
   async ({ userA, db }) => {
     const payment = await userA.createPayment(paymentFactory({ amount_cents: 2500 }));
     await userA.capture(payment.id);
@@ -26,7 +27,7 @@ test(
 
 test(
   'refund entries add up to refunded_cents and never exceed captured_cents',
-  { tag: '@regression' },
+  { tag: ['@regression', risk.ledgerMismatch, risk.overRefund] },
   async ({ userA, db }) => {
     const payment = await userA.createPayment(paymentFactory({ amount_cents: 2500 }));
     await userA.capture(payment.id);
@@ -47,7 +48,7 @@ test(
 
 test(
   'a declined capture writes no capture entry',
-  { tag: '@regression' },
+  { tag: ['@regression', risk.ledgerMismatch] },
   async ({ userA, db }) => {
     const payment = await userA.createPayment(paymentFactory({ amount_cents: 666 }));
     const response = await userA.raw.capture(payment.id);
@@ -63,7 +64,7 @@ test(
 
 test(
   'the same key twice stores one payment and one authorize entry',
-  { tag: '@regression' },
+  { tag: ['@regression', risk.ledgerMismatch, risk.doubleCharge] },
   async ({ userA, db, env }) => {
     const key = `db-idem-${randomUUID()}`;
     const body = paymentFactory();

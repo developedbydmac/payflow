@@ -1,4 +1,5 @@
 import { test, expect } from '../../framework/fixtures';
+import { risk } from '../../framework/risks';
 import { paymentFactory } from '../../framework/factories/payment-factory';
 
 // Authorization (risk R4: a user reads or changes another user's payment). User A owns the
@@ -6,7 +7,7 @@ import { paymentFactory } from '../../framework/factories/payment-factory';
 
 test(
   "another user cannot capture someone else's payment",
-  { tag: '@regression' },
+  { tag: ['@regression', risk.crossUser] },
   async ({ userA, userB }) => {
     // Left uncaptured on purpose: without the owner check, B's capture would succeed (200).
     const payment = await userA.createPayment(paymentFactory());
@@ -22,7 +23,7 @@ test(
 
 test(
   "another user cannot refund someone else's payment",
-  { tag: '@regression' },
+  { tag: ['@regression', risk.crossUser] },
   async ({ userA, userB }) => {
     const payment = await userA.createPayment(paymentFactory());
     await userA.capture(payment.id);
@@ -38,7 +39,7 @@ test(
 
 test(
   "another user's list never includes someone else's payment",
-  { tag: '@regression' },
+  { tag: ['@regression', risk.crossUser] },
   async ({ userA, userB }) => {
     const payment = await userA.createPayment(paymentFactory());
 
