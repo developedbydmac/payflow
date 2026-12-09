@@ -1,9 +1,10 @@
-# PR checks. Three stages:
+# PR checks:
 #   1. Static checks (lint, typecheck, format), once.
-#   2. Tests, split across 4 parallel shards. Each shard gets its own Postgres and app, runs a
+#   2. Secret scan: Gitleaks over the full git history.
+#   3. Tests, split across 4 parallel shards. Each shard gets its own Postgres and app, runs a
 #      quarter of the suite, and uploads a blob report (Playwright's mergeable partial report).
-#   3. Report: merges the 4 blobs into one HTML report, then passes only if every shard passed.
-#      Branch protection requires "Static checks" and "All tests passed", not each shard.
+#   4. Report: merges the 4 blobs into one HTML report, then passes only if every shard passed.
+# Branch protection requires "Static checks", "Secret scan" and "All tests passed", not each shard.
 name: PR
 
 on:
@@ -34,6 +35,20 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Lint, typecheck and format check
         run: npm run check
+
+  # Scans the whole git history, not only this PR's changes, so a secret committed and later
+  # deleted is still caught. Same pinned image as `npm run secrets:scan`, so results match locally.
+  # --redact keeps any secret it finds out of the log. Config and allowlist: .gitleaks.toml.
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history
+      - name: Scan the full history with Gitleaks
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.21.2 git /repo --config /repo/.gitleaks.toml --redact --verbose
 
   tests:
     name: Tests (shard ${{ matrix.shard }}/4)
