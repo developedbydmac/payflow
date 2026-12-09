@@ -149,8 +149,13 @@ jobs:
           pattern: blob-report-*
           merge-multiple: true
 
-      - name: Merge them into one HTML report
+      - name: Merge them into one HTML report (and reports/results.json)
         run: npm run report:merge
+
+      # Prints each risk's tests, layers and pass/fail, here and on the run's Summary page.
+      # Fails only on a @risk tag that isn't in the register; coverage gaps are warnings.
+      - name: Coverage by risk
+        run: npm run coverage:risk
 
       - name: Upload the merged HTML report
         uses: actions/upload-artifact@v4

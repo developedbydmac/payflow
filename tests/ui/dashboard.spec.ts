@@ -1,11 +1,12 @@
 import { test, expect } from '../../framework/fixtures';
+import { risk } from '../../framework/risks';
 import { paymentFactory } from '../../framework/factories/payment-factory';
 
 // Setup goes through the API (fast, no clicking); the check goes through the page.
 
 test(
   "the dashboard shows only the signed-in user's payments",
-  { tag: '@regression' },
+  { tag: ['@regression', risk.crossUser] },
   async ({ userA, userB, dashboard }) => {
     const mine = await userA.createPayment(paymentFactory());
     const theirs = await userB.createPayment(paymentFactory());
