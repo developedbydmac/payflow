@@ -5,18 +5,20 @@
  * register gives a reason.
  *
  *   npm test                       # writes reports/results.json (local runs)
- *   npm run coverage:risk          # or: npm run coverage:risk -- path/to/results.json
+ *   npm run coverage:risk          # reads reports/results.json
  *
  * Exits 1 if the report is missing, or if a test carries a @risk tag that isn't in the register.
  * Flags are warnings, not failures: they tell you where to add tests.
  * In GitHub Actions it also writes the table to the job summary.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
-import { extname, relative, resolve } from 'node:path';
 import { RISKS, type Risk } from '../framework/risks';
 
 const MIN_TESTS_HIGH = 3;
 const MIN_LAYERS_HIGH = 2;
+// Fixed on purpose: local runs and CI's merged report both write here, so the script never reads
+// a path it's handed.
+const REPORT_PATH = 'reports/results.json';
 
 // --- The parts of Playwright's JSON report this script reads ---------------------------------
 interface JsonTest {
@@ -56,9 +58,9 @@ interface RiskRow {
 main();
 
 function main() {
-  const path = reportPath(process.argv[2] ?? 'reports/results.json');
+  const path = REPORT_PATH;
   if (!existsSync(path)) {
-    console.error(`No report at ${path}. Run the tests first (npm test), or pass the path.`);
+    console.error(`No report at ${path}. Run the tests first (npm test).`);
     process.exit(1);
   }
   const report = JSON.parse(readFileSync(path, 'utf8')) as Partial<JsonReport>;
@@ -83,17 +85,6 @@ function main() {
     console.error(`\nUnknown @risk tags (not in framework/risks.ts):\n  ${unknown.join('\n  ')}`);
     process.exit(1);
   }
-}
-
-/** Only a .json file inside the project folder: the script never reads anywhere else. */
-function reportPath(arg: string): string {
-  const path = resolve(arg);
-  const inside = relative(process.cwd(), path);
-  if (inside.startsWith('..') || resolve(inside) !== path || extname(path) !== '.json') {
-    console.error(`The report must be a .json file inside this project, not ${arg}.`);
-    process.exit(1);
-  }
-  return path;
 }
 
 /** Flattens nested suites into one entry per test per project. */
