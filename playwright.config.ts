@@ -11,11 +11,16 @@ export default defineConfig({
   // One retry in CI. A test that passes on retry is a flake and gets reported, not ignored.
   retries: isCI ? 1 : 0,
   workers: isCI ? 2 : undefined,
-  // Locally: a readable list and an HTML report. In CI: each shard writes a blob report to
-  // blob-report/, and the workflow merges the 4 blobs into one HTML report (npm run report:merge).
+  // Locally: a readable list, an HTML report, and JSON for `npm run coverage:risk`. In CI: each
+  // shard writes a blob report to blob-report/, and the workflow merges the 4 blobs into one HTML
+  // report and one JSON file (npm run report:merge).
   reporter: isCI
     ? [['list'], ['blob']]
-    : [['list'], ['html', { outputFolder: 'reports/html', open: 'never' }]],
+    : [
+        ['list'],
+        ['html', { outputFolder: 'reports/html', open: 'never' }],
+        ['json', { outputFile: 'reports/results.json' }],
+      ],
   outputDir: 'reports/artifacts',
   use: {
     baseURL: env.baseURL,
