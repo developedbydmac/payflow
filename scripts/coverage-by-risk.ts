@@ -12,6 +12,7 @@
  * In GitHub Actions it also writes the table to the job summary.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { extname, relative, resolve } from 'node:path';
 import { RISKS, type Risk } from '../framework/risks';
 
 const MIN_TESTS_HIGH = 3;
@@ -55,12 +56,16 @@ interface RiskRow {
 main();
 
 function main() {
-  const path = process.argv[2] ?? 'reports/results.json';
+  const path = reportPath(process.argv[2] ?? 'reports/results.json');
   if (!existsSync(path)) {
     console.error(`No report at ${path}. Run the tests first (npm test), or pass the path.`);
     process.exit(1);
   }
-  const report = JSON.parse(readFileSync(path, 'utf8')) as JsonReport;
+  const report = JSON.parse(readFileSync(path, 'utf8')) as Partial<JsonReport>;
+  if (!Array.isArray(report.suites)) {
+    console.error(`${path} isn't a Playwright JSON report (no "suites").`);
+    process.exit(1);
+  }
   const runs = collectRuns(report.suites).filter((r) => r.layer !== 'setup');
 
   const known = new Set<string>(Object.values(RISKS).map((r) => r.tag));
@@ -78,6 +83,17 @@ function main() {
     console.error(`\nUnknown @risk tags (not in framework/risks.ts):\n  ${unknown.join('\n  ')}`);
     process.exit(1);
   }
+}
+
+/** Only a .json file inside the project folder: the script never reads anywhere else. */
+function reportPath(arg: string): string {
+  const path = resolve(arg);
+  const inside = relative(process.cwd(), path);
+  if (inside.startsWith('..') || resolve(inside) !== path || extname(path) !== '.json') {
+    console.error(`The report must be a .json file inside this project, not ${arg}.`);
+    process.exit(1);
+  }
+  return path;
 }
 
 /** Flattens nested suites into one entry per test per project. */
@@ -98,21 +114,8 @@ function collectRuns(suites: JsonSuite[]): TestRun[] {
 
 function toRow(risk: Risk, runs: TestRun[]): RiskRow {
   const tests = runs.filter((r) => r.riskTags.includes(risk.tag));
-  const layers = [...new Set(tests.map((t) => t.layer))].sort();
-
-  const failed = tests.filter((t) => t.status === 'unexpected').length;
-  const flaky = tests.filter((t) => t.status === 'flaky').length;
-  const skipped = tests.filter((t) => t.status === 'skipped').length;
-  const status =
-    tests.length === 0
-      ? '—'
-      : failed > 0
-        ? `❌ ${failed} failed`
-        : flaky > 0
-          ? `⚠ ${flaky} flaky`
-          : skipped === tests.length
-            ? '⏭ skipped'
-            : '✅';
+  const layers = [...new Set(tests.map((t) => t.layer))].sort((a, b) => a.localeCompare(b));
+  const status = statusOf(tests);
 
   const flags: string[] = [];
   if (tests.length === 0) flags.push('no tests');
@@ -123,6 +126,16 @@ function toRow(risk: Risk, runs: TestRun[]): RiskRow {
     flags.push(risk.oneLayerReason ? `1 layer, accepted: ${risk.oneLayerReason}` : '1 layer');
   }
   return { risk, tests, layers, status, flags };
+}
+
+/** The worst outcome wins: failed, then flaky, then all skipped, then passed. */
+function statusOf(tests: TestRun[]): string {
+  const count = (status: TestRun['status']) => tests.filter((t) => t.status === status).length;
+  if (tests.length === 0) return '—';
+  if (count('unexpected') > 0) return `❌ ${count('unexpected')} failed`;
+  if (count('flaky') > 0) return `⚠ ${count('flaky')} flaky`;
+  if (count('skipped') === tests.length) return '⏭ skipped';
+  return '✅';
 }
 
 function printTable(rows: RiskRow[], total: number, untagged: TestRun[]) {
