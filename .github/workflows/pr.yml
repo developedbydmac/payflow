@@ -1,5 +1,5 @@
 # PR checks:
-#   1. Static checks (lint, typecheck, format), once.
+#   1. Static checks (lint, typecheck, format) and the Vitest unit tests, once.
 #   2. Secret scan: Gitleaks over the full git history.
 #   3. Tests, split across 4 parallel shards. Each shard gets its own Postgres and app, runs a
 #      quarter of the suite, and uploads a blob report (Playwright's mergeable partial report).
@@ -35,6 +35,9 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Lint, typecheck and format check
         run: npm run check
+      # Pure logic only (the refund math). No database or app needed, so it runs here, not in a shard.
+      - name: Unit tests
+        run: npm run test:unit
 
   # Scans the whole git history, not only this PR's changes, so a secret committed and later
   # deleted is still caught. Same pinned image as `npm run secrets:scan`, so results match locally.

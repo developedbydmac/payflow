@@ -4,6 +4,7 @@
   "description": "PayFlow v2: a tiny payments app built to be tested, plus the Playwright framework and quality practices around it.",
   "scripts": {
     "test": "playwright test",
+    "test:unit": "vitest run tests/unit",
     "test:api": "playwright test --project=api",
     "test:ui": "playwright test --project=ui",
     "test:db": "playwright test --project=db",
@@ -51,7 +52,8 @@
     "eslint-config-prettier": "^10.1.8",
     "prettier": "^3.9.10",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.72.1"
+    "typescript-eslint": "^8.72.1",
+    "vitest": "^5.1.2"
   },
   "private": true,
   "engines": {
