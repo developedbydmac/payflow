@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from 'pg';
 import { requestHash } from '../db/client';
 import type { AuthUser } from './auth';
 import { withTransaction } from './db';
+import { planRefund } from './refund-math';
 import { ApiError, notFound } from './errors';
 import { captureWithProcessor } from './processor';
 
@@ -238,19 +239,16 @@ export function paymentsRouter(pool: Pool): Router {
         );
       }
 
-      const remaining = current.captured_cents - current.refunded_cents;
-      const amount = requested ?? remaining; // omitted means "refund the rest"
-      if (amount > remaining) {
+      const plan = planRefund(current.captured_cents, current.refunded_cents, requested);
+      if (!plan.ok) {
         throw new ApiError(
           409,
           'refund_exceeds_captured',
-          `Refund of ${amount} exceeds the ${remaining} cents still refundable`,
+          `Refund of ${plan.amount} exceeds the ${plan.remaining} cents still refundable`,
           'amount_cents',
         );
       }
-
-      const refundedTotal = current.refunded_cents + amount;
-      const status = refundedTotal === current.captured_cents ? 'refunded' : 'partially_refunded';
+      const { amount, refundedTotal, status } = plan;
       const updated = await client.query<PaymentRow>(
         `UPDATE payments SET refunded_cents = $2, status = $3, updated_at = now()
           WHERE id = $1
